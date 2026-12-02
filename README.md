@@ -10,22 +10,14 @@ From understanding how Large Language Models work to building intelligent AI age
 **VoltCare AI – Multi-Agent Automotive and EV Service Management System**
 
 ### 🚩 Problem Statement
-Vehicle owners, including electric vehicle (EV) owners, often face difficulties finding the right service information, understanding maintenance costs, booking appointments and getting updates about their service requests.
+Vehicle owners often find it difficult to locate service information, understand costs, book appointments and track requests. EV owners may also need guidance on batteries, charging and diagnostics.
 
-EV owners may also need specialized information about battery maintenance, charging systems and EV diagnostics.
-
-At the same time, vehicle service centres, EV service centres and garages spend considerable time handling repetitive customer enquiries, checking service availability, collecting customer and vehicle details, coordinating appointments and managing complaints manually.
-
-Many small and medium-sized automotive service businesses lack an intelligent, centralized system to manage these customer interactions efficiently.
+At the same time, service centres spend significant time answering enquiries, collecting customer details, coordinating appointments and managing complaints manually.
 
 ### 💡 Proposed Solution
-VoltCare AI is an AI-powered multi-agent automotive and electric vehicle service management system designed to simplify customer interactions and service operations.
+VoltCare AI is an AI-powered multi-agent system that simplifies automotive and EV service operations. It provides service information, estimated prices, customer-data collection, appointment coordination and complaint handling.
 
-It uses specialized AI agents to understand customer requirements, provide service information, check estimated prices, collect customer details, coordinate appointments and handle complaints.
-
-Using LangGraph, the system coordinates multiple specialized agents and routes customer requests to the appropriate agent based on their intent.
-
-It supports conventional vehicle garages, EV service centres, dealerships and vehicle maintenance businesses.
+Using LangGraph, specialized agents route requests based on customer intent. The system supports vehicle garages, EV service centres and dealerships.
 
 ### ⚙️ Key Features
 
