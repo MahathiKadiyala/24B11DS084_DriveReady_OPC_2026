@@ -42,17 +42,13 @@ It supports conventional vehicle garages, EV service centres, dealerships and ve
 
 ### 🤖 Specialized AI Agents
 
-**AI Agent** | **Responsibility**
-
-**FAQ Agent** | Answers common questions and retrieves relevant business information.
-
-**Service Agent** | Checks available services and estimated maintenance prices.
-
-**Enquiry Agent** | Collects and validates customer and vehicle details.
-
-**Booking Agent** | Checks appointment slots and handles service bookings.
-
-**Complaint Agent** | Collects complaints and escalates unresolved issues.
+| **AI Agent** | **Responsibility** |
+| ------------ | ------------------- |
+| **FAQ Agent** | Answers common questions and retrieves relevant business information. |
+| **Service Agent** | Checks available services and estimated maintenance prices. |
+| **Enquiry Agent** | Collects and validates customer and vehicle details. |
+| **Booking Agent** | Checks appointment slots and handles service bookings. |
+| **Complaint Agent** | Collects complaints and escalates unresolved issues. |
 
 ### 🔄 How It Works
 
@@ -77,31 +73,20 @@ To build a practical multi-agent automotive and EV service management system tha
 
 ## 🧭 Explore the Learning Journey
 
-**Day** | **Learning Focus**
-
-Day 1 | Introduction to LLMs
-
-Day 2 | Prompt Engineering, JSON and Python
-
-Day 3 | Building Your First AI Agent
-
-Day 4 | Tools, Pydantic and Google Sheets
-
-Day 5 | Memory and RAG
-
-Day 6 | Workflows with LangGraph
-
-Day 7 | Hand-offs and Owner Approval
-
-Day 8 | AI Workforce with a Supervisor
-
-Day 9 | Building the Capstone Application
-
-Day 10 | Reliable, Safe and Affordable Agents
-
-Day 11 | Testing and Demonstration
-
-Day 12 | Demo Day
+| **Day** | **Learning Focus** |
+| ------- | ------------------ |
+| Day 1 | Introduction to LLMs |
+| Day 2 | Prompt Engineering, JSON and Python |
+| Day 3 | Building Your First AI Agent |
+| Day 4 | Tools, Pydantic and Google Sheets |
+| Day 5 | Memory and RAG |
+| Day 6 | Workflows with LangGraph |
+| Day 7 | Hand-offs and Owner Approval |
+| Day 8 | AI Workforce with a Supervisor |
+| Day 9 | Building the Capstone Application |
+| Day 10 | Reliable, Safe and Affordable Agents |
+| Day 11 | Testing and Demonstration |
+| Day 12 | Demo Day |
 
 ## 💡 What You'll Find Here
 
