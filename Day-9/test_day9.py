@@ -73,8 +73,9 @@ def _make_context():
 
 @pytest.fixture(autouse=True)
 def reset_state(tmp_path, monkeypatch):
-    """Isolate environment variables, pending approvals, and CSV output per test."""
+    """Isolate environment variables, pending approvals, chat threads, and CSV output per test."""
     bot.PENDING_APPROVALS.clear()
+    bot.ACTIVE_CHAT_THREADS.clear()
     monkeypatch.setattr(tools, "DATA_DIR", tmp_path / "data")
     for env_key in (
         "GROQ_API_KEY",
@@ -492,3 +493,148 @@ def test_day8_workflow_compatibility(monkeypatch):
     assert final_result["done"] is True
     assert "Approved and submitted" in final_result["reply"]
     assert (tools.DATA_DIR / "service_requests.csv").exists()
+
+
+# ---------------------------------------------------------------------------
+# 15. Multi-turn conversation state & field extraction fixes
+# ---------------------------------------------------------------------------
+
+
+def test_single_message_with_all_details_labeled_proceeds_to_owner_approval(monkeypatch):
+    monkeypatch.setenv("OWNER_CHAT_ID", "999999")
+    context = _make_context()
+    labeled_message = (
+        "Name: Priya Sharma, Contact: +91 91234 56789, "
+        "Vehicle: MG ZS EV, Service: general servicing, "
+        "Date: 15 Dec 2026, Issue: brake squeaking noise"
+    )
+    update = _make_message_update(labeled_message, chat_id=5001, user_id=5001)
+
+    asyncio.run(bot.handle_message(update, context))
+
+    assert len(bot.PENDING_APPROVALS) == 1
+    entry = next(iter(bot.PENDING_APPROVALS.values()))
+    req = entry["request"]
+    assert req["customer_name"] == "Priya Sharma"
+    assert req["contact_number"] == "9123456789"
+    assert req["vehicle_model"] == "MG ZS EV"
+    assert req["service_type"] == "general servicing"
+    assert req["preferred_date"] == "15 Dec 2026"
+    assert req["issue_description"] == "brake squeaking noise"
+    assert req["status"] == "PENDING_APPROVAL"
+    context.bot.send_message.assert_awaited_once()
+    assert "owner approval" in update.message.reply_text.call_args.args[0].lower()
+
+
+def test_multi_turn_messages_preserve_details_and_reach_approval(monkeypatch):
+    monkeypatch.setenv("OWNER_CHAT_ID", "999999")
+    monkeypatch.setattr(tools, "save_request_to_sheets", MagicMock(return_value=True))
+    context = _make_context()
+
+    # Turn 1: name + phone
+    u1 = _make_message_update("My name is Kiran Patel, contact 9876501234", chat_id=6001, user_id=6001)
+    asyncio.run(bot.handle_message(u1, context))
+    r1 = u1.message.reply_text.call_args.args[0].lower()
+    assert "customer name" not in r1
+    assert "contact number" not in r1
+    assert "vehicle model" in r1
+    assert "service type" in r1
+    assert "preferred date" in r1
+    assert "issue description" in r1
+    assert len(bot.PENDING_APPROVALS) == 0
+
+    # Turn 2: vehicle model only (bare answer)
+    u2 = _make_message_update("Tata Tiago EV", chat_id=6001, user_id=6001)
+    asyncio.run(bot.handle_message(u2, context))
+    r2 = u2.message.reply_text.call_args.args[0].lower()
+    assert "customer name" not in r2
+    assert "contact number" not in r2
+    assert "vehicle model" not in r2
+    assert "service type" in r2
+    assert "preferred date" in r2
+    assert "issue description" in r2
+
+    # Turn 3: service type + date
+    u3 = _make_message_update("battery check on 22 December 2026", chat_id=6001, user_id=6001)
+    asyncio.run(bot.handle_message(u3, context))
+    r3 = u3.message.reply_text.call_args.args[0].lower()
+    assert "customer name" not in r3
+    assert "contact number" not in r3
+    assert "vehicle model" not in r3
+    assert "service type" not in r3
+    assert "preferred date" not in r3
+    assert "issue description" in r3
+
+    # Turn 4: issue description (contains "charging", must NOT be hijacked by FAQ)
+    u4 = _make_message_update("charging is very slow", chat_id=6001, user_id=6001)
+    asyncio.run(bot.handle_message(u4, context))
+    r4 = u4.message.reply_text.call_args.args[0].lower()
+    assert "owner approval" in r4
+    assert len(bot.PENDING_APPROVALS) == 1
+
+    approval_id, entry = next(iter(bot.PENDING_APPROVALS.items()))
+    req = entry["request"]
+    assert req["customer_name"] == "Kiran Patel"
+    assert req["contact_number"] == "9876501234"
+    assert req["vehicle_model"] == "Tata Tiago EV"
+    assert req["service_type"] == "battery check"
+    assert req["preferred_date"] == "22 December 2026"
+    assert req["issue_description"] == "charging is very slow"
+
+    # Owner approves and completes workflow
+    cb = _make_callback_update(f"approve:{approval_id}", user_id=999999)
+    asyncio.run(bot.handle_approval_callback(cb, context))
+    assert bot.PENDING_APPROVALS[approval_id]["status"] == "APPROVED"
+
+
+def test_different_telegram_users_have_isolated_conversation_states(monkeypatch):
+    monkeypatch.setenv("OWNER_CHAT_ID", "999999")
+    context = _make_context()
+
+    # User A sends partial details
+    a1 = _make_message_update("My name is Alice Verma, contact 9000011111", chat_id=7001, user_id=7001)
+    asyncio.run(bot.handle_message(a1, context))
+
+    # User B sends different partial details
+    b1 = _make_message_update("My name is Bob Nair, vehicle Hyundai Kona EV", chat_id=7002, user_id=7002)
+    asyncio.run(bot.handle_message(b1, context))
+
+    assert bot.ACTIVE_CHAT_THREADS[7001] != bot.ACTIVE_CHAT_THREADS[7002]
+
+    # User B still needs contact number (did NOT inherit Alice's phone)
+    b1_reply = b1.message.reply_text.call_args.args[0].lower()
+    assert "contact number" in b1_reply
+    assert "customer name" not in b1_reply
+    assert "vehicle model" not in b1_reply
+
+    # User A completes their request without inheriting Bob's vehicle
+    a2 = _make_message_update(
+        "vehicle Ather 450X, tyre check on 25 Dec 2026 because rear tyre pressure drops",
+        chat_id=7001,
+        user_id=7001,
+    )
+    asyncio.run(bot.handle_message(a2, context))
+
+    assert len(bot.PENDING_APPROVALS) == 1
+    entry_a = next(iter(bot.PENDING_APPROVALS.values()))
+    assert entry_a["customer_chat_id"] == 7001
+    assert entry_a["request"]["customer_name"] == "Alice Verma"
+    assert entry_a["request"]["contact_number"] == "9000011111"
+    assert entry_a["request"]["vehicle_model"] == "Ather 450X"
+
+    # User B completes their own request independently
+    b2 = _make_message_update(
+        "contact 9000022222, general servicing on 28 Dec 2026 because scheduled maintenance is due",
+        chat_id=7002,
+        user_id=7002,
+    )
+    asyncio.run(bot.handle_message(b2, context))
+
+    assert len(bot.PENDING_APPROVALS) == 2
+    entries = list(bot.PENDING_APPROVALS.values())
+    entry_b = entries[1]
+    assert entry_b["customer_chat_id"] == 7002
+    assert entry_b["request"]["customer_name"] == "Bob Nair"
+    assert entry_b["request"]["contact_number"] == "9000022222"
+    assert entry_b["request"]["vehicle_model"] == "Hyundai Kona EV"
+

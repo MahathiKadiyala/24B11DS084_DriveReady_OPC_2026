@@ -37,7 +37,21 @@ logger = logging.getLogger(__name__)
 # In-memory registry mapping short callback IDs to interrupted LangGraph threads.
 # Limitation: in-memory state is lost if the bot restarts before approval.
 PENDING_APPROVALS: dict[str, dict] = {}
+# Active LangGraph thread ID per Telegram chat_id for multi-turn conversation state.
+ACTIVE_CHAT_THREADS: dict[int, str] = {}
 _APPROVAL_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
+
+
+def get_chat_thread_id(chat_id: int) -> str:
+    """Return the active stable LangGraph thread ID for a Telegram chat."""
+    return ACTIVE_CHAT_THREADS.setdefault(chat_id, f"tg-{chat_id}-{uuid.uuid4().hex[:8]}")
+
+
+def rotate_chat_thread_id(chat_id: int) -> str:
+    """Assign a fresh thread ID after an active request enters owner approval."""
+    new_thread_id = f"tg-{chat_id}-{uuid.uuid4().hex[:8]}"
+    ACTIVE_CHAT_THREADS[chat_id] = new_thread_id
+    return new_thread_id
 
 
 def _get_approval_lock() -> asyncio.Lock:
@@ -111,6 +125,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     """Handle /start with a customer-friendly VoltCare AI introduction."""
     if not update.message:
         return
+    if update.effective_chat:
+        ACTIVE_CHAT_THREADS.pop(update.effective_chat.id, None)
     welcome = (
         "Welcome to VoltCare AI — Automotive and EV Service Support!\n\n"
         "You can ask me about:\n"
@@ -165,7 +181,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
         return
 
-    thread_id = f"tg-{chat_id}-{uuid.uuid4().hex[:8]}"
+    thread_id = get_chat_thread_id(chat_id)
     config = {
         "configurable": {"thread_id": thread_id},
         "recursion_limit": 15,
@@ -174,7 +190,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     try:
         result = await asyncio.to_thread(
             team_graph.invoke,
-            {"message": text, "is_owner": sender_is_owner},
+            {
+                "message": text,
+                "is_owner": sender_is_owner,
+                "done": False,
+                "turn_processed": False,
+            },
             config,
         )
     except GraphRecursionError:
@@ -197,6 +218,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 "Cannot dispatch owner approval: OWNER_CHAT_ID is %s.",
                 owner_err,
             )
+            rotate_chat_thread_id(chat_id)
             await update.message.reply_text(
                 "Your service request was prepared, but owner approval cannot be sent because "
                 "OWNER_CHAT_ID is missing or invalid. Please contact the service centre."
@@ -240,6 +262,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             logger.error("Failed to send approval request to OWNER_CHAT_ID: %s", exc)
             async with _get_approval_lock():
                 PENDING_APPROVALS.pop(approval_id, None)
+            rotate_chat_thread_id(chat_id)
             await update.message.reply_text(
                 "Your service request was prepared, but the owner could not be notified right now. "
                 "Please ensure the owner has started the bot and try again."
@@ -247,6 +270,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
 
         logger.info("Sent approval_id=%s for thread_id=%s to owner.", approval_id, thread_id)
+        rotate_chat_thread_id(chat_id)
         await update.message.reply_text(
             "Your VoltCare service request has been submitted for owner approval. "
             "You will receive an update here once it is reviewed."

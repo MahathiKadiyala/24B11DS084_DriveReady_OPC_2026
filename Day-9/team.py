@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel
 
 from agents import (
+    REQUIRED_REQUEST_FIELDS,
     decline_agent,
     marketing_agent,
     owner_approval_agent,
@@ -19,9 +20,12 @@ load_dotenv()
 
 class TeamState(TypedDict, total=False):
     message: str
+    messages: list[str]
     is_owner: bool
     reply: str
     service_request: dict
+    missing_fields: list[str]
+    turn_processed: bool
     approved: bool
     invoice: str
     post: str
@@ -75,16 +79,13 @@ def supervisor(state: TeamState):
             )
     elif state.get("service_request") and not state.get("done"):
         request = state["service_request"]
-        required = [
-            "customer_name",
-            "contact_number",
-            "vehicle_model",
-            "service_type",
-            "preferred_date",
-            "issue_description",
-        ]
-        complete = all(str(request.get(key, "")).strip() for key in required)
-        if complete:
+        complete = all(str(request.get(key, "")).strip() for key in REQUIRED_REQUEST_FIELDS)
+        if not state.get("turn_processed", True):
+            decision = Decision(
+                next="sales",
+                reason="Collecting additional customer details for the active service request.",
+            )
+        elif complete:
             decision = Decision(
                 next="operations",
                 reason="The complete service request requires owner approval.",
@@ -111,11 +112,22 @@ def supervisor(state: TeamState):
             "cost",
             "battery",
             "service",
+            "servicing",
+            "tyre",
+            "tire",
             "vehicle",
             "ev ",
             "charging",
             "maintenance",
             "range",
+            "name is",
+            "my name",
+            "name:",
+            "contact",
+            "phone",
+            "mobile",
+            "issue",
+            "problem",
         )
     ):
         decision = Decision(
