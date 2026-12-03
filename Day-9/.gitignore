@@ -1,0 +1,20 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+credentials.json
+*service-account*.json
+
+# Runtime logs and generated CSV data
+team.log
+*.log
+data/
+*.csv
+
+# Python caches and virtual environments
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
